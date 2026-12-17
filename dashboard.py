@@ -1,107 +1,155 @@
+import csv
 import json
 import os
+import re
+import sys
 import tempfile
 import threading
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-ANNUAL_DATA = [
-  {"year": 1974, "win_rate": 0, "wins": 0, "completed": 2, "total": 2},
-  {"year": 1975, "win_rate": 33.3, "wins": 1, "completed": 3, "total": 3},
-  {"year": 1976, "win_rate": 0, "wins": 0, "completed": 2, "total": 2},
-  {"year": 1978, "win_rate": 33.3, "wins": 1, "completed": 3, "total": 3},
-  {"year": 1979, "win_rate": 0, "wins": 0, "completed": 3, "total": 3},
-  {"year": 1980, "win_rate": 60, "wins": 3, "completed": 5, "total": 5},
-  {"year": 1981, "win_rate": 11.1, "wins": 1, "completed": 9, "total": 9},
-  {"year": 1982, "win_rate": 55.6, "wins": 5, "completed": 9, "total": 9},
-  {"year": 1983, "win_rate": 47.4, "wins": 9, "completed": 19, "total": 19},
-  {"year": 1984, "win_rate": 25, "wins": 2, "completed": 8, "total": 11},
-  {"year": 1985, "win_rate": 64.3, "wins": 9, "completed": 14, "total": 15},
-  {"year": 1986, "win_rate": 46.2, "wins": 12, "completed": 26, "total": 27},
-  {"year": 1987, "win_rate": 54.5, "wins": 12, "completed": 22, "total": 22},
-  {"year": 1988, "win_rate": 60, "wins": 12, "completed": 20, "total": 20},
-  {"year": 1989, "win_rate": 23.5, "wins": 4, "completed": 17, "total": 18},
-  {"year": 1990, "win_rate": 46.2, "wins": 6, "completed": 13, "total": 13},
-  {"year": 1991, "win_rate": 57.1, "wins": 8, "completed": 14, "total": 14},
-  {"year": 1992, "win_rate": 30, "wins": 6, "completed": 20, "total": 21},
-  {"year": 1993, "win_rate": 61.1, "wins": 11, "completed": 18, "total": 18},
-  {"year": 1994, "win_rate": 66.7, "wins": 16, "completed": 24, "total": 25},
-  {"year": 1995, "win_rate": 58.3, "wins": 7, "completed": 12, "total": 12},
-  {"year": 1996, "win_rate": 41.9, "wins": 13, "completed": 31, "total": 32},
-  {"year": 1997, "win_rate": 29.4, "wins": 10, "completed": 34, "total": 39},
-  {"year": 1998, "win_rate": 63.2, "wins": 24, "completed": 38, "total": 40},
-  {"year": 1999, "win_rate": 51.2, "wins": 21, "completed": 41, "total": 43},
-  {"year": 2000, "win_rate": 44.1, "wins": 15, "completed": 34, "total": 34},
-  {"year": 2001, "win_rate": 50, "wins": 12, "completed": 24, "total": 24},
-  {"year": 2002, "win_rate": 59.4, "wins": 19, "completed": 32, "total": 35},
-  {"year": 2003, "win_rate": 61.5, "wins": 16, "completed": 26, "total": 28},
-  {"year": 2004, "win_rate": 48.4, "wins": 15, "completed": 31, "total": 32},
-  {"year": 2005, "win_rate": 55.6, "wins": 15, "completed": 27, "total": 27},
-  {"year": 2006, "win_rate": 46.4, "wins": 13, "completed": 28, "total": 30},
-  {"year": 2007, "win_rate": 57.1, "wins": 20, "completed": 35, "total": 37},
-  {"year": 2008, "win_rate": 70.4, "wins": 19, "completed": 27, "total": 29},
-  {"year": 2009, "win_rate": 63, "wins": 17, "completed": 27, "total": 31},
-  {"year": 2010, "win_rate": 63, "wins": 17, "completed": 27, "total": 27},
-  {"year": 2011, "win_rate": 63.6, "wins": 21, "completed": 33, "total": 34},
-  {"year": 2012, "win_rate": 52.9, "wins": 9, "completed": 17, "total": 17},
-  {"year": 2013, "win_rate": 68.8, "wins": 22, "completed": 32, "total": 34},
-  {"year": 2014, "win_rate": 60.9, "wins": 14, "completed": 23, "total": 24},
-  {"year": 2015, "win_rate": 59.1, "wins": 13, "completed": 22, "total": 23},
-  {"year": 2016, "win_rate": 53.8, "wins": 7, "completed": 13, "total": 13},
-  {"year": 2017, "win_rate": 76, "wins": 19, "completed": 25, "total": 26}
-]
-
-DECADE_DATA = [
-  {"decade": "1970s", "win_rate": 15.4, "wins": 2, "completed": 13, "total": 13},
-  {"decade": "1980s", "win_rate": 46.3, "wins": 69, "completed": 149, "total": 155},
-  {"decade": "1990s", "win_rate": 49.8, "wins": 122, "completed": 245, "total": 257},
-  {"decade": "2000s", "win_rate": 55.3, "wins": 161, "completed": 291, "total": 307},
-  {"decade": "2010s", "win_rate": 63.5, "wins": 122, "completed": 192, "total": 198}
-]
-
-OUTCOMES_DATA = [
-  {"outcome": "Win", "matches": 476, "pct": 51.2},
-  {"outcome": "Loss", "matches": 407, "pct": 43.8},
-  {"outcome": "Tie", "matches": 7, "pct": 0.8},
-  {"outcome": "No Result", "matches": 40, "pct": 4.3}
-]
-
-VENUE_DATA = [
-  {"venue": "Home", "win_rate": 59.7, "wins": 182, "completed": 305, "total": 314},
-  {"venue": "Away", "win_rate": 44.3, "wins": 133, "completed": 300, "total": 320},
-  {"venue": "Neutral", "win_rate": 55.8, "wins": 154, "completed": 276, "total": 287}
-]
-
-OPPONENT_DATA = [
-  {"opponent": "Australia", "win_rate": 38.1, "tier": "15+ Matches", "wins": 45, "completed": 118, "total": 128},
-  {"opponent": "South Africa", "win_rate": 39.2, "tier": "15+ Matches", "wins": 29, "completed": 74, "total": 77},
-  {"opponent": "Pakistan", "win_rate": 41.6, "tier": "15+ Matches", "wins": 52, "completed": 125, "total": 129},
-  {"opponent": "West Indies", "win_rate": 47.5, "tier": "15+ Matches", "wins": 56, "completed": 118, "total": 121},
-  {"opponent": "New Zealand", "win_rate": 53.1, "tier": "15+ Matches", "wins": 51, "completed": 96, "total": 101},
-  {"opponent": "England", "win_rate": 55.9, "tier": "15+ Matches", "wins": 52, "completed": 93, "total": 96},
-  {"opponent": "Sri Lanka", "win_rate": 61.1, "tier": "15+ Matches", "wins": 88, "completed": 144, "total": 155},
-  {"opponent": "Zimbabwe", "win_rate": 81, "tier": "15+ Matches", "wins": 51, "completed": 63, "total": 63},
-  {"opponent": "Bangladesh", "win_rate": 84.4, "tier": "15+ Matches", "wins": 27, "completed": 32, "total": 33},
-  {"opponent": "Kenya", "win_rate": 84.6, "tier": "< 15 Matches (Small Sample)", "wins": 11, "completed": 13, "total": 13},
-  {"opponent": "Afghanistan", "win_rate": 100, "tier": "< 15 Matches (Small Sample)", "wins": 1, "completed": 1, "total": 1},
-  {"opponent": "Bermuda", "win_rate": 100, "tier": "< 15 Matches (Small Sample)", "wins": 1, "completed": 1, "total": 1},
-  {"opponent": "East Africa", "win_rate": 100, "tier": "< 15 Matches (Small Sample)", "wins": 1, "completed": 1, "total": 1},
-  {"opponent": "Hong Kong", "win_rate": 100, "tier": "< 15 Matches (Small Sample)", "wins": 1, "completed": 1, "total": 1},
-  {"opponent": "Namibia", "win_rate": 100, "tier": "< 15 Matches (Small Sample)", "wins": 1, "completed": 1, "total": 1},
-  {"opponent": "Scotland", "win_rate": 100, "tier": "< 15 Matches (Small Sample)", "wins": 1, "completed": 1, "total": 1},
-  {"opponent": "Netherlands", "win_rate": 100, "tier": "< 15 Matches (Small Sample)", "wins": 2, "completed": 2, "total": 2},
-  {"opponent": "Ireland", "win_rate": 100, "tier": "< 15 Matches (Small Sample)", "wins": 3, "completed": 3, "total": 3},
-  {"opponent": "U.A.E.", "win_rate": 100, "tier": "< 15 Matches (Small Sample)", "wins": 3, "completed": 3, "total": 3}
-]
+GROUND_COUNTRY = {
+    # India
+    "Kolkata": "India", "Bengaluru": "India", "Delhi": "India", "Mumbai": "India",
+    "Nagpur": "India", "Ahmedabad": "India", "Cuttack": "India", "Mohali": "India",
+    "Kanpur": "India", "Hyderabad (Deccan)": "India", "Rajkot": "India", "Jaipur": "India",
+    "Indore": "India", "Vadodara": "India", "Chennai": "India", "Pune": "India",
+    "Gwalior": "India", "Guwahati": "India", "Visakhapatnam": "India", "Kochi": "India",
+    "Jamshedpur": "India", "Faridabad": "India", "Margao": "India", "Ranchi": "India",
+    "Chandigarh": "India", "Dharamsala": "India", "Jodhpur": "India", "Srinagar": "India",
+    "New Delhi": "India", "Amritsar": "India", "Thiruvananthapuram": "India",
+    "Jalandhar": "India", "Mumbai (BS)": "India", "Vijayawada": "India",
+    # Australia
+    "Melbourne": "Australia", "Sydney": "Australia", "Brisbane": "Australia",
+    "Perth": "Australia", "Adelaide": "Australia", "Hobart": "Australia",
+    "Canberra": "Australia", "Mackay": "Australia", "Launceston": "Australia",
+    # England & Wales
+    "The Oval": "England", "Birmingham": "England", "Leeds": "England",
+    "Manchester": "England", "Lord's": "England", "Nottingham": "England",
+    "Cardiff": "Wales", "Southampton": "England", "Bristol": "England",
+    "Chester-le-Street": "England", "Leicester": "England", "Hove": "England",
+    "Chelmsford": "England", "Taunton": "England", "Tunbridge Wells": "England",
+    # Sri Lanka
+    "Colombo (RPS)": "Sri Lanka", "Dambulla": "Sri Lanka", "Colombo (SSC)": "Sri Lanka",
+    "Pallekele": "Sri Lanka", "Colombo (PSS)": "Sri Lanka", "Hambantota": "Sri Lanka",
+    "Moratuwa": "Sri Lanka", "Galle": "Sri Lanka",
+    # Bangladesh
+    "Dhaka": "Bangladesh", "Fatullah": "Bangladesh", "Chittagong": "Bangladesh",
+    # Pakistan
+    "Karachi": "Pakistan", "Lahore": "Pakistan", "Rawalpindi": "Pakistan",
+    "Multan": "Pakistan", "Gujranwala": "Pakistan", "Sialkot": "Pakistan",
+    "Quetta": "Pakistan", "Peshawar": "Pakistan", "Sahiwal": "Pakistan",
+    "Hyderabad (Sind)": "Pakistan",
+    # West Indies
+    "Port of Spain": "West Indies", "Kingston": "West Indies", "North Sound": "West Indies",
+    "Gros Islet": "West Indies", "Bridgetown": "West Indies", "Basseterre": "West Indies",
+    "Albion": "West Indies", "St George's": "West Indies", "Kingstown": "West Indies",
+    "Georgetown": "West Indies", "St John's": "West Indies",
+    # South Africa
+    "Centurion": "South Africa", "Durban": "South Africa", "Johannesburg": "South Africa",
+    "Port Elizabeth": "South Africa", "Cape Town": "South Africa", "Bloemfontein": "South Africa",
+    "East London": "South Africa", "Paarl": "South Africa", "Benoni": "South Africa",
+    "Pietermaritzburg": "South Africa",
+    # New Zealand
+    "Hamilton": "New Zealand", "Auckland": "New Zealand", "Wellington": "New Zealand",
+    "Christchurch": "New Zealand", "Napier": "New Zealand", "Dunedin": "New Zealand",
+    "Queenstown": "New Zealand", "Taupo": "New Zealand",
+    # Zimbabwe
+    "Harare": "Zimbabwe", "Bulawayo": "Zimbabwe",
+    # Kenya & UAE & Neutral hosts
+    "Nairobi (Gym)": "Kenya",
+    "Sharjah": "UAE", "Abu Dhabi": "UAE",
+    "Toronto": "Canada", "Singapore": "Singapore", "Belfast": "Ireland",
+    "Kuala Lumpur": "Malaysia", "Glasgow": "Scotland", "Amstelveen": "Netherlands",
+}
 
 
-def build_html() -> str:
+def resolve_csv_path(filename: str = "originalDataset.csv") -> str:
+    candidates = []
+    if hasattr(sys, "_MEIPASS"):
+        candidates.append(os.path.join(sys._MEIPASS, filename))
+    candidates.append(os.path.join(os.getcwd(), filename))
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(os.path.join(script_dir, filename))
+    candidates.append(os.path.join(os.path.dirname(script_dir), filename))
+
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return path
+    raise FileNotFoundError(f"Could not find {filename}. Checked: {candidates}")
+
+
+def classify_venue(ground: str, opponent: str) -> str:
+    g = (ground or "").strip()
+    host = GROUND_COUNTRY.get(g)
+    if host == "India":
+        return "Home"
+    if host == opponent or (host == "Wales" and opponent == "England"):
+        return "Away"
+    return "Neutral"
+
+
+def classify_outcome(winner_raw: str) -> str:
+    w = (winner_raw or "").strip()
+    w_lower = w.lower()
+    if w == "India":
+        return "Win"
+    if "no result" in w_lower:
+        return "No Result"
+    if "tied" in w_lower or w_lower == "tie":
+        return "Tie"
+    return "Loss"
+
+
+def extract_year(date_str: str):
+    match = re.search(r"\b(19\d\d|20\d\d)\b", str(date_str or ""))
+    return int(match.group(1)) if match else None
+
+
+def load_india_matches(csv_path: str) -> list:
+    matches = []
+    with open(csv_path, mode="r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            team1 = (row.get("Team 1") or "").strip()
+            team2 = (row.get("Team 2") or "").strip()
+            if team1 != "India" and team2 != "India":
+                continue
+
+            year = extract_year(row.get("Match Date", ""))
+            if year is None:
+                continue
+
+            opponent = team2 if team1 == "India" else team1
+            ground = (row.get("Ground") or "").strip()
+            venue = classify_venue(ground, opponent)
+            outcome = classify_outcome(row.get("Winner", ""))
+            margin = (row.get("Margin") or "").strip() or "N/A"
+            scorecard = (row.get("Scorecard") or "").strip()
+            match_date = (row.get("Match Date") or "").strip()
+
+            matches.append({
+                "scorecard": scorecard,
+                "year": year,
+                "decade": f"{(year // 10) * 10}s",
+                "opponent": opponent,
+                "ground": ground,
+                "venue": venue,
+                "outcome": outcome,
+                "margin": margin,
+                "date": match_date,
+            })
+    return matches
+
+
+def build_html(matches: list) -> str:
+    matches_json = json.dumps(matches)
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>India ODI Cricket Performance (1974-2017) - Interactive Dashboard</title>
+<title>India ODI Cricket Performance - Interactive Dashboard</title>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 <style>
   :root {{
@@ -190,7 +238,7 @@ def build_html() -> str:
     grid-template-rows: 1fr 1fr;
     gap: 12px;
     padding: 10px 20px 14px 20px;
-    min-height: 680px;
+    min-height: 700px;
   }}
   .chart-card {{
     background: var(--card);
@@ -201,7 +249,7 @@ def build_html() -> str:
     flex-direction: column;
     min-height: 0;
   }}
-  .plot-box {{ width: 100%; height: 100%; min-height: 290px; }}
+  .plot-box {{ width: 100%; height: 100%; min-height: 300px; }}
   @media (max-width: 960px) {{
     .grid-container {{ grid-template-columns: 1fr; grid-template-rows: auto; }}
     .kpi-strip {{ grid-template-columns: repeat(2, 1fr); }}
@@ -211,10 +259,10 @@ def build_html() -> str:
 <body>
   <header>
     <div>
-      <h1>India ODI Cricket Performance (1974-2017)</h1>
-      <div class="subtitle">Visual Data Science Interactive Dashboard - Outcomes, Temporal Trends, Venues &amp; Opponents</div>
+      <h1>India ODI Cricket Performance</h1>
+      <div class="subtitle">Visual Data Science Interactive Dashboard &mdash; Outcomes, Temporal Trends, Venues &amp; Opponents (from originalDataset.csv)</div>
     </div>
-    <div class="subtitle">Click bars to cross-filter - Hover for exact match counts</div>
+    <div class="subtitle">Click bars to cross-filter &mdash; Hover for exact match counts</div>
   </header>
 
   <div class="filter-bar">
@@ -264,11 +312,7 @@ def build_html() -> str:
   </div>
 
 <script>
-const annualData = {json.dumps(ANNUAL_DATA)};
-const decadeData = {json.dumps(DECADE_DATA)};
-const outcomesBaseline = {json.dumps(OUTCOMES_DATA)};
-const venueBaseline = {json.dumps(VENUE_DATA)};
-const opponentBaseline = {json.dumps(OPPONENT_DATA)};
+const ALL_MATCHES = {matches_json};
 
 const PALETTE = {{
   win: "#0072B2",
@@ -282,9 +326,13 @@ const PALETTE = {{
   tierSmall: "#E69F00"
 }};
 
+const years = Array.from(new Set(ALL_MATCHES.map(m => m.year))).sort((a, b) => a - b);
+const minYear = years.length ? years[0] : 1974;
+const maxYear = years.length ? years[years.length - 1] : 2017;
+
 const state = {{
-  startYear: 1974,
-  endYear: 2017,
+  startYear: minYear,
+  endYear: maxYear,
   venue: "All",
   granularity: "annual",
   minOppMatches: 1,
@@ -295,38 +343,51 @@ const state = {{
 
 const startSel = document.getElementById("startYear");
 const endSel = document.getElementById("endYear");
-annualData.map(d => d.year).forEach(y => {{
+years.forEach(y => {{
   startSel.add(new Option(y, y));
   endSel.add(new Option(y, y));
 }});
 startSel.value = state.startYear;
 endSel.value = state.endYear;
 
-function getYearScaleFactor() {{
-  const filtered = annualData.filter(d => d.year >= state.startYear && d.year <= state.endYear);
-  const totalAll = annualData.reduce((s, d) => s + d.total, 0);
-  const totalSub = filtered.reduce((s, d) => s + d.total, 0);
-  return totalAll > 0 ? totalSub / totalAll : 1;
+function calcWinRate(rows) {{
+  const wins = rows.filter(r => r.outcome === "Win").length;
+  const losses = rows.filter(r => r.outcome === "Loss").length;
+  const ties = rows.filter(r => r.outcome === "Tie").length;
+  const completed = wins + losses + ties;
+  const winRate = completed > 0 ? Number(((100 * wins) / completed).toFixed(1)) : 0;
+  return {{ wins, completed, total: rows.length, winRate }};
 }}
 
-function getVenueScaleFactor() {{
-  if (state.venue === "All") return 1;
-  const v = venueBaseline.find(x => x.venue === state.venue);
-  const totalAll = venueBaseline.reduce((s, x) => s + x.total, 0);
-  return v && totalAll > 0 ? v.total / totalAll : 1;
+function getFilteredMatches(ignoreOutcome = false, ignoreVenue = false, ignoreOpponent = false) {{
+  return ALL_MATCHES.filter(m => {{
+    if (m.year < state.startYear || m.year > state.endYear) return false;
+    const activeVenue = ignoreVenue ? "All" : (state.selectedVenue || state.venue);
+    if (activeVenue !== "All" && m.venue !== activeVenue) return false;
+    if (!ignoreOutcome && state.selectedOutcome && m.outcome !== state.selectedOutcome) return false;
+    if (!ignoreOpponent && state.selectedOpponent && m.opponent !== state.selectedOpponent) return false;
+    return true;
+  }});
 }}
 
 function updateDashboard() {{
-  const yScale = getYearScaleFactor();
-  const vScale = getVenueScaleFactor();
-  const combinedScale = yScale * vScale;
+  const trendBase = getFilteredMatches(false, false, false);
+  const outcomeBase = getFilteredMatches(true, false, false);
+  const venueBase = getFilteredMatches(false, true, false);
+  const oppBase = getFilteredMatches(false, false, true);
+  const activeRows = getFilteredMatches(false, false, false);
 
+  // 1. Trend chart (Annual or Decade)
   let trendTrace;
   if (state.granularity === "annual") {{
-    const rows = annualData.filter(d => d.year >= state.startYear && d.year <= state.endYear);
+    const activeYears = Array.from(new Set(trendBase.map(m => m.year))).sort((a, b) => a - b);
+    const rows = activeYears.map(yr => {{
+      const stats = calcWinRate(trendBase.filter(m => m.year === yr));
+      return {{ label: yr, ...stats }};
+    }});
     trendTrace = {{
-      x: rows.map(r => r.year),
-      y: rows.map(r => r.win_rate),
+      x: rows.map(r => r.label),
+      y: rows.map(r => r.winRate),
       type: "scatter",
       mode: "lines+markers",
       name: "Annual Win Rate (%)",
@@ -336,13 +397,14 @@ function updateDashboard() {{
       hovertemplate: "<b>Year:</b> %{{x}}<br><b>Win Rate:</b> %{{y}}%<br>%{{customdata}}<extra></extra>"
     }};
   }} else {{
-    const rows = decadeData.filter(d => {{
-      const decStart = parseInt(d.decade.slice(0, 4), 10);
-      return (decStart + 9) >= state.startYear && decStart <= state.endYear;
+    const activeDecades = Array.from(new Set(trendBase.map(m => m.decade))).sort();
+    const rows = activeDecades.map(dec => {{
+      const stats = calcWinRate(trendBase.filter(m => m.decade === dec));
+      return {{ label: dec, ...stats }};
     }});
     trendTrace = {{
-      x: rows.map(r => r.decade),
-      y: rows.map(r => r.win_rate),
+      x: rows.map(r => r.label),
+      y: rows.map(r => r.winRate),
       type: "scatter",
       mode: "lines+markers",
       name: "Decade Win Rate (%)",
@@ -357,72 +419,87 @@ function updateDashboard() {{
     title: {{ text: state.granularity === "annual" ? "Annual Win Rate Over Time" : "Decade Win Rate Over Time", font: {{ size: 13 }} }},
     xaxis: {{ title: state.granularity === "annual" ? "Year" : "Decade" }},
     yaxis: {{ title: "Win Rate (%)", range: [0, 100] }},
-    margin: {{ t: 38, r: 16, b: 42, l: 48 }},
+    margin: {{ t: 38, r: 16, b: 44, l: 48 }},
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)"
   }}, {{ responsive: true, displaylogo: false }});
 
-  const scaledOutcomes = outcomesBaseline.map(o => ({{
-    ...o,
-    adjMatches: Math.max(0, Math.round(o.matches * combinedScale))
-  }}));
-  const sumAdjOutcomes = scaledOutcomes.reduce((s, o) => s + o.adjMatches, 0) || 1;
+  // 2. Outcomes breakdown
+  const outcomeOrder = ["Win", "Loss", "Tie", "No Result"];
+  const totalOut = outcomeBase.length || 1;
+  const outRows = outcomeOrder.map(label => {{
+    const count = outcomeBase.filter(m => m.outcome === label).length;
+    const pct = Number(((100 * count) / totalOut).toFixed(1));
+    return {{ outcome: label, count, pct }};
+  }});
   const outColorMap = {{ Win: PALETTE.win, Loss: PALETTE.loss, Tie: PALETTE.tie, "No Result": PALETTE.noResult }};
 
   Plotly.react("chartOutcomes", [{{
-    x: scaledOutcomes.map(o => o.outcome),
-    y: scaledOutcomes.map(o => o.adjMatches),
+    x: outRows.map(o => o.outcome),
+    y: outRows.map(o => o.count),
     type: "bar",
     marker: {{
-      color: scaledOutcomes.map(o => outColorMap[o.outcome] || PALETTE.win),
-      opacity: scaledOutcomes.map(o => (!state.selectedOutcome || state.selectedOutcome === o.outcome) ? 1.0 : 0.35)
+      color: outRows.map(o => outColorMap[o.outcome] || PALETTE.win),
+      opacity: outRows.map(o => (!state.selectedOutcome || state.selectedOutcome === o.outcome) ? 1.0 : 0.35)
     }},
-    text: scaledOutcomes.map(o => o.adjMatches + " (" + ((100 * o.adjMatches) / sumAdjOutcomes).toFixed(1) + "%)"),
+    text: outRows.map(o => o.count + " (" + o.pct + "%)"),
     textposition: "outside",
-    customdata: scaledOutcomes.map(o => ((100 * o.adjMatches) / sumAdjOutcomes).toFixed(1)),
+    customdata: outRows.map(o => o.pct),
     hovertemplate: "<b>Outcome:</b> %{{x}}<br><b>Matches:</b> %{{y}}<br><b>Share:</b> %{{customdata}}%<extra></extra>"
   }}], {{
     title: {{ text: "Match Outcomes Breakdown (Click bar to highlight)", font: {{ size: 13 }} }},
     xaxis: {{ title: "Outcome" }},
-    yaxis: {{ title: "Matches", rangemode: "tozero", range: [0, Math.max(...scaledOutcomes.map(o => o.adjMatches), 10) * 1.18] }},
-    margin: {{ t: 38, r: 16, b: 42, l: 48 }},
+    yaxis: {{ title: "Matches", rangemode: "tozero", range: [0, Math.max(...outRows.map(o => o.count), 10) * 1.18] }},
+    margin: {{ t: 38, r: 16, b: 44, l: 48 }},
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)"
   }}, {{ responsive: true, displaylogo: false }});
 
-  const venueRows = venueBaseline.filter(v => state.venue === "All" || v.venue === state.venue);
+  // 3. Venue win rate
+  const venueOrder = ["Home", "Away", "Neutral"];
   const venueColorMap = {{ Home: PALETTE.home, Away: PALETTE.away, Neutral: PALETTE.neutral }};
+  const venueRows = venueOrder.map(v => {{
+    const stats = calcWinRate(venueBase.filter(m => m.venue === v));
+    return {{ venue: v, ...stats }};
+  }});
 
   Plotly.react("chartVenue", [{{
     x: venueRows.map(v => v.venue),
-    y: venueRows.map(v => v.win_rate),
+    y: venueRows.map(v => v.winRate),
     type: "bar",
     marker: {{
       color: venueRows.map(v => venueColorMap[v.venue] || PALETTE.win),
       opacity: venueRows.map(v => (!state.selectedVenue || state.selectedVenue === v.venue) ? 1.0 : 0.35)
     }},
-    text: venueRows.map(v => v.win_rate + "% (n=" + Math.max(1, Math.round(v.total * yScale)) + ")"),
+    text: venueRows.map(v => v.winRate + "% (n=" + v.total + ")"),
     textposition: "outside",
     customdata: venueRows.map(v => "Wins: " + v.wins + " / " + v.completed + " completed (" + v.total + " total)"),
     hovertemplate: "<b>Venue:</b> %{{x}}<br><b>Win Rate:</b> %{{y}}%<br>%{{customdata}}<extra></extra>"
   }}], {{
     title: {{ text: "Win Rate by Venue Context (Click bar to filter)", font: {{ size: 13 }} }},
     xaxis: {{ title: "Venue Context" }},
-    yaxis: {{ title: "Win Rate (%)", range: [0, 105] }},
-    margin: {{ t: 38, r: 16, b: 42, l: 48 }},
+    yaxis: {{ title: "Win Rate (%)", range: [0, 108] }},
+    margin: {{ t: 38, r: 16, b: 44, l: 48 }},
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)"
   }}, {{ responsive: true, displaylogo: false }});
 
-  const oppRows = opponentBaseline
+  // 4. Opponent win rate
+  const oppNames = Array.from(new Set(oppBase.map(m => m.opponent)));
+  const oppStats = oppNames
+    .map(name => {{
+      const stats = calcWinRate(oppBase.filter(m => m.opponent === name));
+      return {{ opponent: name, ...stats }};
+    }})
     .filter(o => o.total >= state.minOppMatches)
-    .sort((a, b) => (a.win_rate - b.win_rate) || (a.total - b.total));
-  const opp15 = oppRows.filter(o => o.total >= 15);
-  const oppSmall = oppRows.filter(o => o.total < 15);
+    .sort((a, b) => (a.winRate - b.winRate) || (a.total - b.total));
+
+  const opp15 = oppStats.filter(o => o.total >= 15);
+  const oppSmall = oppStats.filter(o => o.total < 15);
 
   Plotly.react("chartOpponent", [
     {{
-      x: opp15.map(o => o.win_rate),
+      x: opp15.map(o => o.winRate),
       y: opp15.map(o => o.opponent),
       type: "bar",
       orientation: "h",
@@ -431,13 +508,14 @@ function updateDashboard() {{
         color: PALETTE.tier15,
         opacity: opp15.map(o => (!state.selectedOpponent || state.selectedOpponent === o.opponent) ? 1.0 : 0.35)
       }},
-      text: opp15.map(o => o.win_rate + "% (n=" + o.total + ")"),
+      text: opp15.map(o => o.winRate + "% (n=" + o.total + ")"),
       textposition: "outside",
+      cliponaxis: false,
       customdata: opp15.map(o => "Wins: " + o.wins + " / " + o.completed + " completed (" + o.total + " total)"),
       hovertemplate: "<b>Opponent:</b> %{{y}}<br><b>Win Rate:</b> %{{x}}%<br>%{{customdata}}<extra></extra>"
     }},
     {{
-      x: oppSmall.map(o => o.win_rate),
+      x: oppSmall.map(o => o.winRate),
       y: oppSmall.map(o => o.opponent),
       type: "bar",
       orientation: "h",
@@ -446,38 +524,35 @@ function updateDashboard() {{
         color: PALETTE.tierSmall,
         opacity: oppSmall.map(o => (!state.selectedOpponent || state.selectedOpponent === o.opponent) ? 1.0 : 0.35)
       }},
-      text: oppSmall.map(o => o.win_rate + "% (n=" + o.total + ")"),
+      text: oppSmall.map(o => o.winRate + "% (n=" + o.total + ")"),
       textposition: "outside",
+      cliponaxis: false,
       customdata: oppSmall.map(o => "Wins: " + o.wins + " / " + o.completed + " completed (" + o.total + " total)"),
       hovertemplate: "<b>Opponent:</b> %{{y}}<br><b>Win Rate:</b> %{{x}}%<br>%{{customdata}}<extra></extra>"
     }}
   ], {{
     title: {{ text: "Win Rate by Opponent (Click bar to highlight)", font: {{ size: 13 }} }},
-    xaxis: {{ title: "Win Rate (%)", range: [0, 122] }},
+    xaxis: {{ title: "Win Rate (%)", range: [0, 132] }},
     yaxis: {{ title: "", automargin: true }},
-    legend: {{ orientation: "h", y: -0.22 }},
-    margin: {{ t: 38, r: 16, b: 56, l: 90 }},
+    legend: {{ orientation: "h", y: -0.26, x: 0.5, xanchor: "center" }},
+    margin: {{ t: 38, r: 44, b: 68, l: 96 }},
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)"
   }}, {{ responsive: true, displaylogo: false }});
 
-  const winsShown = scaledOutcomes.find(o => o.outcome === "Win")?.adjMatches || 0;
-  const lossShown = scaledOutcomes.find(o => o.outcome === "Loss")?.adjMatches || 0;
-  const tieShown = scaledOutcomes.find(o => o.outcome === "Tie")?.adjMatches || 0;
-  const completedShown = winsShown + lossShown + tieShown;
-  const winRateShown = completedShown > 0 ? ((100 * winsShown) / completedShown).toFixed(1) + "%" : "-";
-
-  document.getElementById("kpiTotal").textContent = sumAdjOutcomes;
-  document.getElementById("kpiWins").textContent = winsShown;
-  document.getElementById("kpiWinRate").textContent = winRateShown;
+  // KPI strip
+  const activeStats = calcWinRate(activeRows);
+  document.getElementById("kpiTotal").textContent = activeStats.total;
+  document.getElementById("kpiWins").textContent = activeStats.wins;
+  document.getElementById("kpiWinRate").textContent = activeStats.completed > 0 ? activeStats.winRate + "%" : "-";
 
   const parts = [];
-  if (state.startYear !== 1974 || state.endYear !== 2017) parts.push(state.startYear + "-" + state.endYear);
+  if (state.startYear !== minYear || state.endYear !== maxYear) parts.push(state.startYear + "-" + state.endYear);
   if (state.venue !== "All") parts.push("Venue: " + state.venue);
   if (state.selectedOutcome) parts.push("Outcome: " + state.selectedOutcome);
   if (state.selectedVenue) parts.push("Selected Venue: " + state.selectedVenue);
   if (state.selectedOpponent) parts.push("Opponent: " + state.selectedOpponent);
-  document.getElementById("kpiFilter").textContent = parts.length ? parts.join(" · ") : "All Matches (1974-2017)";
+  document.getElementById("kpiFilter").textContent = parts.length ? parts.join(" · ") : `All Matches (${{minYear}}-${{maxYear}})`;
 }}
 
 function attachClickEvents() {{
@@ -529,10 +604,10 @@ minSlider.addEventListener("input", e => {{
   updateDashboard();
 }});
 document.getElementById("resetBtn").addEventListener("click", () => {{
-  state.startYear = 1974; state.endYear = 2017; state.venue = "All";
+  state.startYear = minYear; state.endYear = maxYear; state.venue = "All";
   state.granularity = "annual"; state.minOppMatches = 1;
   state.selectedOutcome = null; state.selectedVenue = null; state.selectedOpponent = null;
-  startSel.value = 1974; endSel.value = 2017;
+  startSel.value = minYear; endSel.value = maxYear;
   document.getElementById("venueFilter").value = "All";
   document.getElementById("timeGranularity").value = "annual";
   minSlider.value = 1; document.getElementById("minMatchVal").textContent = "1";
@@ -548,7 +623,10 @@ attachClickEvents();
 
 
 def main():
-    html_content = build_html()
+    csv_path = resolve_csv_path("originalDataset.csv")
+    matches = load_india_matches(csv_path)
+    html_content = build_html(matches)
+
     temp_dir = tempfile.mkdtemp(prefix="india_odi_dash_")
     index_path = os.path.join(temp_dir, "index.html")
     with open(index_path, "w", encoding="utf-8") as f:
@@ -567,6 +645,7 @@ def main():
 
     url = f"http://127.0.0.1:{port}/index.html"
     webbrowser.open(url)
+    print(f"Loaded {len(matches)} India ODI matches from: {csv_path}")
     print(f"Dashboard running at {url}")
     print("Close this window or press Ctrl+C to stop.")
     try:
@@ -577,3 +656,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+ 
